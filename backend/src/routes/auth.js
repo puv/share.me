@@ -45,7 +45,7 @@ router.post('/register', async (req, res) => {
         }
 
         const userId = crypto.randomBytes(12).toString('hex');
-        const passwordHash = await bcrypt.hash(password, 12);
+        const passwordHash = await bcrypt.hash(password, 10);
 
         await db.execute({
             sql: 'INSERT INTO users (id, username, password_hash) VALUES (?, ?, ?)',

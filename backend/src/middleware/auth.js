@@ -1,5 +1,6 @@
 import { getDb } from '../db.js';
 import jwt from 'jsonwebtoken';
+import { verifyDeleteToken } from '../utils/deleteToken.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'share-me-dev-secret-change-in-production';
 
@@ -58,7 +59,6 @@ export async function deleteTokenAuth(req, res, next) {
     }
 
     try {
-        const bcrypt = await import('bcryptjs');
         const db = getDb();
         const result = await db.execute({
             sql: 'SELECT delete_token_hash FROM uploads WHERE id = ? AND deleted = 0',
@@ -70,7 +70,7 @@ export async function deleteTokenAuth(req, res, next) {
             return next();
         }
 
-        const valid = await bcrypt.default.compare(token, result.rows[0].delete_token_hash);
+        const valid = await verifyDeleteToken(token, result.rows[0].delete_token_hash);
         req.deleteTokenValid = valid;
     } catch (e) {
         req.deleteTokenValid = false;

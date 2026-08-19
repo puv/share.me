@@ -1,26 +1,19 @@
-services:
-  upload-server:
-    build: ./upload-server
-    container_name: shareme-upload-server
-    # Expose so browsers can reach it for direct uploads/downloads. Change this
-    # port and/or set UPLOAD_SERVER_PUBLIC_URL to the externally reachable URL.
-    ports:
-      - "3331:8080"
-    volumes:
-      - shareme_uploads:/data
-    environment:
-      # Publicly reachable URL that browsers use for direct uploads/downloads.
-      - PUBLIC_URL=${UPLOAD_SERVER_PUBLIC_URL:-https://example.com}
-      # Shared secret — MUST match UPLOAD_SERVER_PRIVATE_KEY on the app service.
-      - UPLOAD_SERVER_PRIVATE_KEY=${UPLOAD_SERVER_PRIVATE_KEY:-change-me-upload-server-key}
-      # Optional: a dedicated key for AES-256 encryption. If omitted, one is
-      # derived from UPLOAD_SERVER_PRIVATE_KEY.
-      - UPLOAD_SERVER_ENCRYPTION_KEY=${UPLOAD_SERVER_ENCRYPTION_KEY:-}
-    restart: unless-stopped
+# Share.Me — primary app (backend + frontend).
+#
+# Uses the GHCR image built by CI. The upload server + HTTPS reverse proxy run
+# from a separate compose file: docker-compose.uploads.yml.
+#
+# Usage:
+#   docker compose up -d
+#
+# The app reaches the upload server at the public HTTPS URL (through Caddy).
+# If you run the upload server on a different URL, override UPLOAD_SERVER_URL.
 
+services:
   app:
-    build: .
+    image: ghcr.io/puv/share.me:main
     container_name: shareme
+    restart: unless-stopped
     ports:
       - "3330:3000"
     volumes:
@@ -28,12 +21,10 @@ services:
     environment:
       - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-change-me-admin-password}
-      - UPLOAD_SERVER_URL=${UPLOAD_SERVER_PUBLIC_URL:-https://example.com}
+      # Shared secret — MUST match the upload server's UPLOAD_SERVER_PRIVATE_KEY.
+      - UPLOAD_SERVER_URL=${UPLOAD_SERVER_PUBLIC_URL:-https://uploads.puv.pm}
       - UPLOAD_SERVER_PRIVATE_KEY=${UPLOAD_SERVER_PRIVATE_KEY:-change-me-upload-server-key}
-    depends_on:
-      - upload-server
-    restart: unless-stopped
 
 volumes:
-  shareme_uploads:
   shareme_config:
+

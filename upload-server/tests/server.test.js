@@ -41,7 +41,10 @@ async function createSession(files) {
     return res.body;
 }
 
-afterAll(() => {
+afterAll(async () => {
+    // Let any queued session writes finish before removing the data dir.
+    const { flushSessionWrites } = await import('../src/store.js');
+    await flushSessionWrites();
     if (fs.existsSync(TEST_DATA_DIR)) fs.rmSync(TEST_DATA_DIR, { recursive: true });
 });
 

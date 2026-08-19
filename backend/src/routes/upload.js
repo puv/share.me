@@ -7,6 +7,7 @@ import { getDb, initDb } from '../db.js';
 import { upload } from '../middleware/upload.js';
 import { userAuth } from '../middleware/auth.js';
 import { generateUniqueId, generateDeleteToken, validateAlias } from '../utils/id.js';
+import { hashDeleteToken, verifyDeleteToken } from '../utils/deleteToken.js';
 import { validateUploadBody, sanitizeFilename } from '../utils/validation.js';
 import { generateQrDataUrl } from '../utils/qr.js';
 import { uploadServer } from '../utils/uploadServer.js';
@@ -196,12 +197,12 @@ router.post('/request', userAuth, async (req, res) => {
         // Hash password if provided
         let passwordHash = null;
         if (req.body.password) {
-            passwordHash = await bcrypt.hash(req.body.password, 12);
+            passwordHash = await bcrypt.hash(req.body.password, 10);
         }
 
         // Generate delete token
         const deleteToken = generateDeleteToken();
-        const deleteTokenHash = await bcrypt.hash(deleteToken, 12);
+        const deleteTokenHash = hashDeleteToken(deleteToken);
 
         // Insert upload record as pending (not yet active)
         await db.execute({
@@ -284,7 +285,7 @@ router.post('/complete', async (req, res) => {
 
         // Only the requester (holder of the matching delete token) may finalize
         const token = req.cookies?.delete_token;
-        if (!token || !upload.delete_token_hash || !(await bcrypt.compare(token, upload.delete_token_hash))) {
+        if (!token || !upload.delete_token_hash || !(await verifyDeleteToken(token, upload.delete_token_hash))) {
             return res.status(403).json({ error: 'Not authorized to complete this upload' });
         }
 
@@ -416,12 +417,12 @@ router.post('/', userAuth, uploadSizeGuard, upload.array('files', 20), async (re
         // Hash password if provided
         let passwordHash = null;
         if (req.body.password) {
-            passwordHash = await bcrypt.hash(req.body.password, 12);
+            passwordHash = await bcrypt.hash(req.body.password, 10);
         }
 
         // Generate delete token
         const deleteToken = generateDeleteToken();
-        const deleteTokenHash = await bcrypt.hash(deleteToken, 12);
+        const deleteTokenHash = hashDeleteToken(deleteToken);
 
         // Insert upload record
         await db.execute({
@@ -521,7 +522,7 @@ router.get('/:id', async (req, res) => {
         const token = req.cookies?.delete_token;
         if (token && upload.delete_token_hash) {
             try {
-                isOwner = await bcrypt.compare(token, upload.delete_token_hash);
+                isOwner = await verifyDeleteToken(token, upload.delete_token_hash);
             } catch (e) {
                 isOwner = false;
             }
@@ -602,7 +603,7 @@ router.post('/:id/password', async (req, res) => {
         const deleteToken = req.cookies?.delete_token;
         if (deleteToken && upload.delete_token_hash) {
             try {
-                isOwner = await bcrypt.compare(deleteToken, upload.delete_token_hash);
+                isOwner = await verifyDeleteToken(deleteToken, upload.delete_token_hash);
             } catch (e) {
                 isOwner = false;
             }
@@ -800,7 +801,7 @@ router.patch('/:id', async (req, res) => {
         if (!token) {
             return res.status(403).json({ error: 'Not authorized' });
         }
-        const valid = await bcrypt.compare(token, upload.delete_token_hash);
+        const valid = await verifyDeleteToken(token, upload.delete_token_hash);
         if (!valid) {
             return res.status(403).json({ error: 'Not authorized' });
         }
@@ -909,7 +910,7 @@ router.delete('/:id', async (req, res) => {
         if (!authorized) {
             const token = req.cookies?.delete_token;
             if (token) {
-                const valid = await bcrypt.compare(token, upload.delete_token_hash);
+                const valid = await verifyDeleteToken(token, upload.delete_token_hash);
                 if (valid) {
                     authorized = true;
                 }

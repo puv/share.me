@@ -6,18 +6,27 @@ Upload a file, get a shareable link. That's it.
 
 ## Quick Start
 
+Both services are distributed as GitHub Container Registry images built by CI
+(`ghcr.io/puv/share.me` and `ghcr.io/puv/share.me-upload-server`). They run from
+two separate compose files:
+
 ```bash
-docker-compose up --build
+# 1. Upload server + HTTPS reverse proxy (Caddy / Let's Encrypt)
+docker compose -f docker-compose.uploads.yml up -d
+
+# 2. Primary app (backend + frontend)
+docker compose up -d
 ```
 
-This starts two containers:
+| Compose file                 | Container       | Ports               | Purpose                                                      |
+| ---------------------------- | --------------- | ------------------- | ------------------------------------------------------------ |
+| `docker-compose.uploads.yml` | `upload-server` | (via Caddy, `:443`) | High-bandwidth storage — direct uploads/downloads, encrypted |
+| `docker-compose.uploads.yml` | `caddy`         | `:80` / `:443`      | TLS termination + reverse proxy for the upload server        |
+| `docker-compose.yml`         | `app`           | `:3330`             | Primary backend + frontend (metadata, auth, admin, DB)       |
 
-| Container       | Port    | Purpose                                                      |
-| --------------- | ------- | ------------------------------------------------------------ |
-| `app`           | `:3330` | Primary backend + frontend (metadata, auth, admin, DB)       |
-| `upload-server` | `:3331` | High-bandwidth storage — direct uploads/downloads, encrypted |
-
-The app runs on `http://localhost:3330`.
+The app runs on `http://localhost:3330`. Browsers upload/download files directly
+to/from `https://uploads.puv.pm` (the upload server), bypassing Cloudflare's
+request-size limits.
 
 > **Security:** before using in production, set a strong shared secret for the
 > upload server via the `UPLOAD_SERVER_PRIVATE_KEY` environment variable in
@@ -156,7 +165,10 @@ itself.
 │   │   └── full-flow.spec.js # Playwright E2E tests
 │   └── playwright.config.js
 ├── Dockerfile
-├── docker-compose.yml
+├── docker-compose.yml            # Primary app (GHCR image)
+├── docker-compose.uploads.yml    # Upload server + Caddy (HTTPS)
+├── caddy/
+│   └── Caddyfile                 # Reverse proxy for the upload server
 └── README.md
 ```
 

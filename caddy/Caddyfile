@@ -1,0 +1,19 @@
+# Caddy reverse proxy for the Share.Me upload server.
+#
+# Browsers reach https://uploads.puv.pm and Caddy terminates TLS (Let's
+# Encrypt) before proxying to the upload server container over the internal
+# Docker network. Because traffic goes straight to your origin, Cloudflare's
+# request-size limits no longer apply — large uploads work.
+#
+# Change the site address if you use a different domain.
+
+uploads.puv.pm {
+    encode gzip
+
+    # Allow uploads up to the upload server's limit (5 GB default).
+    request_body {
+        max_size 5GB
+    }
+
+    reverse_proxy upload-server:8080
+}

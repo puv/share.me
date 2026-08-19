@@ -15,6 +15,10 @@ const TMP_FILE = SESSIONS_FILE + '.tmp';
 
 let sessions = null;
 
+// Serialized, non-blocking write queue — keeps session persistence off the
+// event loop so large concurrent uploads aren't stalled by disk I/O.
+let writeChain = Promise.resolve();
+
 function load() {
     if (sessions) return;
     fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -27,8 +31,16 @@ function load() {
 
 function persist() {
     load();
-    fs.writeFileSync(TMP_FILE, JSON.stringify(sessions));
-    fs.renameSync(TMP_FILE, SESSIONS_FILE);
+    const payload = JSON.stringify(sessions);
+    writeChain = writeChain
+        .then(() => fs.promises.writeFile(TMP_FILE, payload))
+        .then(() => fs.promises.rename(TMP_FILE, SESSIONS_FILE))
+        .catch((e) => console.error('Session persist error:', e.message));
+}
+
+// Resolves when all queued session writes have been flushed to disk.
+export function flushSessionWrites() {
+    return writeChain;
 }
 
 export function getSession(uploadId) {

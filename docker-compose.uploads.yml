@@ -1,0 +1,63 @@
+# Share.Me — upload server + HTTPS reverse proxy.
+#
+# - The upload server is pulled from GHCR (not built locally).
+# - Caddy terminates TLS (automatic Let's Encrypt) and proxies to the upload
+#   server, so browsers get https://uploads.puv.pm with NO Cloudflare size cap.
+#
+# The primary app runs from docker-compose.yml and reaches the upload server at
+# the same public HTTPS URL.
+#
+# Usage:
+#   docker compose -f docker-compose.uploads.yml up -d
+#
+# Prerequisites:
+#   1. The GHCR image exists and is pullable:
+#        docker pull ghcr.io/puv/share.me-upload-server:main
+#   2. DNS: uploads.puv.pm A record -> this host's public IP, set to DNS-only
+#      (grey cloud) in Cloudflare so the ACME challenge reaches this host.
+#   3. Firewall: allow inbound TCP 80 + 443 (Caddy / Let's Encrypt).
+#   4. Keep the shared secret consistent:
+#        UPLOAD_SERVER_PRIVATE_KEY=...   (must match the app + upload server)
+#   5. The host file ./caddy/Caddyfile MUST exist next to this compose file
+#      (the Caddyfile is bind-mounted, so copy the repo's caddy/ folder to
+#      the deploy directory or create it). If it's missing, Docker creates it
+#      as a directory and the container fails to start.
+
+services:
+  caddy:
+    image: caddy:2
+    container_name: shareme-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    volumes:
+      # Requires ./caddy/Caddyfile to exist on the host (see prerequisites).
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - upload-server
+
+  upload-server:
+    image: ghcr.io/puv/share.me-upload-server:main
+    container_name: shareme-upload-server
+    restart: unless-stopped
+    # No host port published — browsers reach it through Caddy over HTTPS.
+    volumes:
+      - shareme_uploads:/data
+    environment:
+      # Externally reachable HTTPS URL used in signed upload/download URLs.
+      - PUBLIC_URL=${UPLOAD_SERVER_PUBLIC_URL:-https://uploads.puv.pm}
+      # Shared secret — MUST match UPLOAD_SERVER_PRIVATE_KEY on the app service.
+      - UPLOAD_SERVER_PRIVATE_KEY=${UPLOAD_SERVER_PRIVATE_KEY:-change-me-upload-server-key}
+      # Optional: a dedicated key for AES-256 encryption. If omitted, one is
+      # derived from UPLOAD_SERVER_PRIVATE_KEY.
+      - UPLOAD_SERVER_ENCRYPTION_KEY=${UPLOAD_SERVER_ENCRYPTION_KEY:-}
+
+
+volumes:
+  shareme_uploads:
+  caddy_data:
+  caddy_config:
